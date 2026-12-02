@@ -12,6 +12,9 @@ public partial class Form1 : Form
     private Label usageLabel = new();
     private ProgressBar diskProgressBar = new();
 	private readonly DiskService diskService = new();
+	private readonly ScanService scanService = new();
+	private Button scanButton = new();
+	private Label scanResultLabel = new();
 
     public Form1()
     {
@@ -23,7 +26,7 @@ public partial class Form1 : Form
     private void InitUI()
     {
         Text = "C盘空间管家 V1.0";
-        ClientSize = new Size(640, 360);
+        ClientSize = new Size(640, 540);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -70,6 +73,26 @@ public partial class Form1 : Form
             usageLabel,
             refreshButton
         });
+		
+		
+		scanButton.Text = "开始扫描";
+		scanButton.Location = new Point(230, 250);
+		scanButton.Size = new Size(180, 45);
+		scanButton.BackColor = Color.FromArgb(37, 99, 235);
+		scanButton.ForeColor = Color.White;
+		scanButton.FlatStyle = FlatStyle.Flat;
+		scanButton.Font = new Font("Microsoft YaHei UI", 11);
+
+		scanButton.Click += async (sender, e) =>
+			await StartScanAsync();
+
+		scanResultLabel.Location = new Point(30, 320);
+		scanResultLabel.Size = new Size(580, 190);
+		scanResultLabel.Font = new Font("Microsoft YaHei UI", 11);
+		scanResultLabel.Text = "点击开始扫描，检测可清理文件。";
+
+		Controls.Add(scanButton);
+		Controls.Add(scanResultLabel);
     }
 
 
@@ -105,4 +128,51 @@ public partial class Form1 : Form
 		}
 	}
 
+
+	private async Task StartScanAsync()
+	{
+		scanButton.Enabled = false;
+		scanButton.Text = "正在扫描...";
+		scanResultLabel.Text = "正在检测临时文件，请稍候...";
+
+		try
+		{
+			var results = await scanService.ScanAsync();
+
+			long totalBytes = 0;
+			long totalFiles = 0;
+			long totalSkipped = 0;
+
+			var output = new System.Text.StringBuilder();
+
+			foreach (var result in results)
+			{
+				output.AppendLine(
+					$"{result.Category}：{result.TotalMB:F2} MB" +
+					$"（{result.FileCount} 个文件）");
+
+				totalBytes += result.TotalBytes;
+				totalFiles += result.FileCount;
+				totalSkipped += result.SkippedCount;
+			}
+
+			output.AppendLine();
+			output.AppendLine(
+				$"候选文件大小：{totalBytes / 1073741824.0:F2} GB");
+
+			output.AppendLine($"候选文件：{totalFiles} 个");
+			output.AppendLine($"跳过项目：{totalSkipped} 个");
+
+			scanResultLabel.Text = output.ToString();
+		}
+		catch (Exception ex)
+		{
+			scanResultLabel.Text = "扫描失败：" + ex.Message;
+		}
+		finally
+		{
+			scanButton.Enabled = true;
+			scanButton.Text = "重新扫描";
+		}
+	}
 }
