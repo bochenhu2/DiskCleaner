@@ -1,8 +1,8 @@
-
 using System;
 using System.IO;
 using System.Drawing;
 using System.Windows.Forms;
+using DiskCleaner.Services;
 
 namespace DiskCleaner;
 
@@ -11,6 +11,7 @@ public partial class Form1 : Form
     private Label diskInfoLabel = new();
     private Label usageLabel = new();
     private ProgressBar diskProgressBar = new();
+	private readonly DiskService diskService = new();
 
     public Form1()
     {
@@ -71,39 +72,37 @@ public partial class Form1 : Form
         });
     }
 
-    private void RefreshDiskInfo()
-    {
-        try
-        {
-            DriveInfo drive = new DriveInfo("C:");
 
-            double total = drive.TotalSize;
-            double free = drive.AvailableFreeSpace;
-            double used = total - free;
-            double usage = used / total * 100;
+	private void RefreshDiskInfo()
+	{
+		try
+		{
+			var status = diskService.GetDiskStatus();
 
-            double gb = 1024.0 * 1024 * 1024;
+			diskInfoLabel.Text =
+				$"C盘剩余空间：{status.FreeGB:F2} GB / {status.TotalGB:F2} GB";
 
-            diskInfoLabel.Text =
-                $"C盘剩余空间：{free / gb:F2} GB / {total / gb:F2} GB";
+			diskProgressBar.Value =
+				Math.Clamp((int)status.UsagePercent, 0, 100);
 
-            diskProgressBar.Value =
-                Math.Clamp((int)usage, 0, 100);
+			usageLabel.Text =
+				$"已用空间：{status.UsedGB:F2} GB    " +
+				$"使用率：{status.UsagePercent:F1}%";
 
-            usageLabel.Text =
-                $"已用空间：{used / gb:F2} GB    使用率：{usage:F1}%";
+			usageLabel.ForeColor =
+				status.UsagePercent >= 90
+					? Color.Firebrick
+					: Color.SeaGreen;
+		}
+		catch (Exception ex)
+		{
+			MessageBox.Show(
+				"读取磁盘信息失败：" + ex.Message,
+				"错误",
+				MessageBoxButtons.OK,
+				MessageBoxIcon.Error
+			);
+		}
+	}
 
-            usageLabel.ForeColor =
-                usage >= 90 ? Color.Firebrick : Color.SeaGreen;
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                "读取磁盘信息失败：" + ex.Message,
-                "错误",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error
-            );
-        }
-    }
 }
