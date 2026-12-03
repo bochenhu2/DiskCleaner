@@ -15,6 +15,13 @@ public partial class Form1 : Form
 	private readonly ScanService scanService = new();
 	private Button scanButton = new();
 	private TextBox scanResultLabel = new();
+	private readonly DiskAnalysisService diskAnalysisService = new();
+
+	private Button analyzeButton = new();
+
+	private Button cancelAnalysisButton = new();
+
+	private CancellationTokenSource? analysisCts;
 
     public Form1()
     {
@@ -29,8 +36,11 @@ public partial class Form1 : Form
         ClientSize = new Size(640, 630);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White;
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
+		MinimizeBox = true;
+
+		MinimumSize = new Size(660, 660);
 
         Label titleLabel = new()
         {
@@ -105,7 +115,45 @@ public partial class Form1 : Form
 
 		Controls.Add(scanButton);
 		Controls.Add(scanResultLabel);
+		
+		
+		
+		analyzeButton.Text = "空间分析";
+		analyzeButton.Location = new Point(430, 250);
+		analyzeButton.Size = new Size(180, 45);
+		analyzeButton.BackColor = Color.FromArgb(16, 130, 90);
+		analyzeButton.ForeColor = Color.White;
+		analyzeButton.FlatStyle = FlatStyle.Flat;
+		analyzeButton.Font = new Font("Microsoft YaHei UI", 11);
 
+		analyzeButton.Click += async (sender, e) =>
+			await StartAnalysisAsync();
+
+		cancelAnalysisButton.Text = "取消分析";
+		cancelAnalysisButton.Location = new Point(430, 250);
+		cancelAnalysisButton.Size = new Size(180, 45);
+		cancelAnalysisButton.BackColor = Color.Firebrick;
+		cancelAnalysisButton.ForeColor = Color.White;
+		cancelAnalysisButton.FlatStyle = FlatStyle.Flat;
+		cancelAnalysisButton.Font = new Font("Microsoft YaHei UI", 11);
+		cancelAnalysisButton.Visible = false;
+
+		cancelAnalysisButton.Click += (sender, e) =>
+			analysisCts?.Cancel();
+
+		Controls.Add(analyzeButton);
+		Controls.Add(cancelAnalysisButton);
+
+		diskProgressBar.Anchor =
+			AnchorStyles.Top |
+			AnchorStyles.Left |
+			AnchorStyles.Right;
+
+		scanResultLabel.Anchor =
+			AnchorStyles.Top |
+			AnchorStyles.Bottom |
+			AnchorStyles.Left |
+			AnchorStyles.Right;
     }
 
 
@@ -145,6 +193,7 @@ public partial class Form1 : Form
 	private async Task StartScanAsync()
 	{
 		scanButton.Enabled = false;
+		analyzeButton.Enabled = false;
 		scanButton.Text = "正在扫描...";
 		scanResultLabel.Text = "正在检测临时文件，请稍候...";
 
@@ -185,7 +234,119 @@ public partial class Form1 : Form
 		finally
 		{
 			scanButton.Enabled = true;
+			analyzeButton.Enabled = true;
 			scanButton.Text = "重新扫描";
 		}
 	}
+	
+	private async Task StartAnalysisAsync()
+	{
+		if (analysisCts != null)
+			return;
+
+		analysisCts = new CancellationTokenSource();
+
+		analyzeButton.Visible = false;
+		cancelAnalysisButton.Visible = true;
+		scanButton.Enabled = false;
+
+		scanResultLabel.Text =
+			"正在分析 C 盘，请稍候...";
+
+		var progress = new Progress<string>(message =>
+		{
+			if (analysisCts != null)
+			{
+				scanResultLabel.Text = message;
+			}
+		});
+
+		try
+		{
+			var result = await diskAnalysisService.AnalyzeAsync(
+				progress,
+				analysisCts.Token);
+
+			var output = new System.Text.StringBuilder();
+
+			output.AppendLine("===== C盘空间分析报告 =====");
+			output.AppendLine();
+
+			output.AppendLine(
+				$"扫描耗时：{result.ElapsedSeconds:F1} 秒");
+
+			output.AppendLine(
+				$"扫描文件：{result.TotalFiles:N0} 个");
+
+			output.AppendLine(
+				$"扫描文件大小：{result.TotalScannedGB:F2} GB");
+
+			output.AppendLine(
+				$"跳过项目：{result.SkippedCount:N0} 个");
+
+			output.AppendLine();
+			output.AppendLine("===== 一级目录占用排行 =====");
+			output.AppendLine();
+
+			int rank = 1;
+
+			foreach (var directory in result.Directories)
+			{
+				output.AppendLine(
+					$"{rank++}. {directory.Name}");
+
+				output.AppendLine(
+					$"    {directory.TotalGB:F2} GB" +
+					$"    ({directory.FileCount:N0} 个文件)");
+
+				if (directory.SkippedCount > 0)
+				{
+					output.AppendLine(
+						$"    跳过：{directory.SkippedCount} 项");
+				}
+			}
+
+			output.AppendLine();
+			output.AppendLine("===== 大文件 TOP 50 =====");
+			output.AppendLine();
+
+			rank = 1;
+
+			foreach (var file in result.LargeFiles)
+			{
+				output.AppendLine(
+					$"{rank++}. {file.SizeGB:F2} GB");
+
+				output.AppendLine(
+					$"    {file.FullPath}");
+
+				output.AppendLine();
+			}
+
+			scanResultLabel.Text = output.ToString();
+
+			scanResultLabel.SelectionStart = 0;
+			scanResultLabel.ScrollToCaret();
+		}
+		catch (OperationCanceledException)
+		{
+			scanResultLabel.Text = "磁盘分析已取消。";
+		}
+		catch (Exception ex)
+		{
+			scanResultLabel.Text =
+				"磁盘分析失败：" + ex.Message;
+		}
+		finally
+		{
+			analysisCts.Dispose();
+			analysisCts = null;
+
+			analyzeButton.Visible = true;
+			cancelAnalysisButton.Visible = false;
+			scanButton.Enabled = true;
+		}
+	}
+
+
 }
