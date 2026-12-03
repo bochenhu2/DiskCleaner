@@ -22,6 +22,11 @@ public partial class Form1 : Form
 	private Button cancelAnalysisButton = new();
 
 	private CancellationTokenSource? analysisCts;
+	private readonly CleanupService cleanupService = new();
+
+	private Button cleanupButton = new();
+
+	private bool isCleaning = false;
 
     public Form1()
     {
@@ -154,6 +159,46 @@ public partial class Form1 : Form
 			AnchorStyles.Bottom |
 			AnchorStyles.Left |
 			AnchorStyles.Right;
+			
+		
+		cleanupButton.Text = "安全清理";
+
+		cleanupButton.Location = new Point(
+			scanResultLabel.Left,
+			scanResultLabel.Top);
+
+		cleanupButton.Size = new Size(180, 45);
+
+		cleanupButton.BackColor =
+			Color.FromArgb(230, 126, 34);
+
+		cleanupButton.ForeColor = Color.White;
+
+		cleanupButton.FlatStyle = FlatStyle.Flat;
+
+		cleanupButton.Font =
+			new Font("Microsoft YaHei UI", 11);
+
+		cleanupButton.Click += async (sender, e) =>
+			await StartCleanupAsync();
+
+		scanResultLabel.Top += 60;
+		scanResultLabel.Height -= 60;
+
+		Controls.Add(cleanupButton);
+		
+		FormClosing += (sender, e) =>
+		{
+			if (isCleaning)
+			{
+				e.Cancel = true;
+
+				MessageBox.Show(
+					"清理任务尚未结束，请等待任务完成。",
+					"提示");
+			}
+		};
+
     }
 
 
@@ -194,6 +239,7 @@ public partial class Form1 : Form
 	{
 		scanButton.Enabled = false;
 		analyzeButton.Enabled = false;
+		cleanupButton.Enabled = false;
 		scanButton.Text = "正在扫描...";
 		scanResultLabel.Text = "正在检测临时文件，请稍候...";
 
@@ -235,6 +281,7 @@ public partial class Form1 : Form
 		{
 			scanButton.Enabled = true;
 			analyzeButton.Enabled = true;
+			cleanupButton.Enabled = true;
 			scanButton.Text = "重新扫描";
 		}
 	}
@@ -249,6 +296,7 @@ public partial class Form1 : Form
 		analyzeButton.Visible = false;
 		cancelAnalysisButton.Visible = true;
 		scanButton.Enabled = false;
+		cleanupButton.Enabled = false;
 
 		scanResultLabel.Text =
 			"正在分析 C 盘，请稍候...";
@@ -345,8 +393,147 @@ public partial class Form1 : Form
 			analyzeButton.Visible = true;
 			cancelAnalysisButton.Visible = false;
 			scanButton.Enabled = true;
+			cleanupButton.Enabled = true;
 		}
 	}
 
+
+	private async Task StartCleanupAsync()
+	{
+		if (isCleaning || analysisCts != null
+			|| !scanButton.Enabled)
+			return;
+
+		isCleaning = true;
+
+		cleanupButton.Enabled = false;
+		scanButton.Enabled = false;
+		analyzeButton.Enabled = false;
+
+		try
+		{
+			scanResultLabel.Text =
+				"正在检查可清理文件，请稍候...";
+
+			var candidates =
+				await cleanupService.PreviewAsync();
+
+			long totalBytes = 0;
+
+			foreach (var candidate in candidates)
+			{
+				totalBytes += candidate.SizeBytes;
+			}
+
+			double totalMB = totalBytes / 1048576.0;
+
+			if (candidates.Count == 0)
+			{
+				scanResultLabel.Text =
+					"没有发现符合清理条件的文件。";
+
+				return;
+			}
+
+			var preview = new System.Text.StringBuilder();
+
+			preview.AppendLine("===== 安全清理预览 =====");
+			preview.AppendLine();
+			preview.AppendLine("范围：当前用户临时目录");
+			preview.AppendLine("条件：至少七天未修改");
+			preview.AppendLine(
+				$"候选文件：{candidates.Count:N0} 个");
+			preview.AppendLine(
+				$"候选大小：{totalMB:F2} MB");
+			preview.AppendLine();
+
+			foreach (var candidate in candidates)
+			{
+				preview.AppendLine(candidate.FullPath);
+			}
+
+			scanResultLabel.Text = preview.ToString();
+
+			var confirm = MessageBox.Show(
+				$"发现 {candidates.Count:N0} 个候选文件。\n" +
+				$"文件总大小：{totalMB:F2} MB\n\n" +
+				"仅清理当前用户临时目录中的旧文件。\n" +
+				"文件将被永久删除，不进入回收站。\n\n" +
+				"是否确认执行清理？",
+				"确认安全清理",
+				MessageBoxButtons.YesNo,
+				MessageBoxIcon.Warning,
+				MessageBoxDefaultButton.Button2);
+
+			if (confirm != DialogResult.Yes)
+			{
+				scanResultLabel.Text =
+					"用户已取消清理，未删除任何文件。";
+
+				return;
+			}
+
+			long freeBefore =
+				new DriveInfo(@"C:\").TotalFreeSpace;
+
+			scanResultLabel.Text =
+				"正在清理，请勿关闭软件...";
+
+			var result =
+				await cleanupService.CleanAsync(candidates);
+
+			long freeAfter =
+				new DriveInfo(@"C:\").TotalFreeSpace;
+
+			double freeChangeMB =
+				(freeAfter - freeBefore) / 1048576.0;
+
+			var output = new System.Text.StringBuilder();
+
+			output.AppendLine("===== 清理完成 =====");
+			output.AppendLine();
+
+			output.AppendLine(
+				$"成功删除：{result.DeletedFiles:N0} 个文件");
+
+			output.AppendLine(
+				$"删除文件大小：{result.DeletedMB:F2} MB");
+
+			output.AppendLine(
+				$"跳过文件：{result.SkippedFiles:N0} 个");
+
+			output.AppendLine(
+				$"失败文件：{result.FailedFiles:N0} 个");
+
+			output.AppendLine();
+
+			output.AppendLine(
+				$"清理前剩余空间：{freeBefore / 1073741824.0:F2} GB");
+
+			output.AppendLine(
+				$"清理后剩余空间：{freeAfter / 1073741824.0:F2} GB");
+
+			output.AppendLine(
+				$"磁盘剩余空间变化：{freeChangeMB:+0.00;-0.00;0.00} MB");
+
+			scanResultLabel.Text = output.ToString();
+
+			scanResultLabel.SelectionStart = 0;
+			scanResultLabel.ScrollToCaret();
+		}
+		catch (Exception ex)
+		{
+			scanResultLabel.Text =
+				"清理任务异常：" + ex.Message;
+		}
+		finally
+		{
+			isCleaning = false;
+
+			cleanupButton.Enabled = true;
+			scanButton.Enabled = true;
+			analyzeButton.Enabled = true;
+		}
+	}
 
 }
