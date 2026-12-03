@@ -10,48 +10,28 @@ namespace DiskCleaner.Services;
 public class ScanService
 {
     private const int MinimumAgeDays = 7;
+	private readonly ScanTargetProvider targetProvider = new();
 
-    public Task<List<ScanResult>> ScanAsync()
-    {
-        return Task.Run(() =>
-        {
-            var targets = new (string Category, string Path)[]
-            {
-                (
-                    "用户临时文件",
-                    Path.Combine(
-                        Environment.GetFolderPath(
-                            Environment.SpecialFolder.LocalApplicationData),
-                        "Temp")
-                ),
-                (
-                    "系统临时文件",
-                    Path.Combine(
-                        Environment.GetFolderPath(
-                            Environment.SpecialFolder.Windows),
-                        "Temp")
-                ),
-                (
-                    "系统错误报告",
-                    Path.Combine(
-                        Environment.GetFolderPath(
-                            Environment.SpecialFolder.CommonApplicationData),
-                        "Microsoft", "Windows", "WER", "ReportArchive")
-                )
-            };
+	public Task<List<ScanResult>> ScanAsync()
+	{
+		return Task.Run(() =>
+		{
+			var targets = targetProvider.GetTargets();
 
-            var results = new List<ScanResult>();
+			var results = new List<ScanResult>();
 
-            foreach (var target in targets)
-            {
-                results.Add(
-                    ScanDirectory(target.Category, target.Path)
-                );
-            }
+			foreach (var target in targets)
+			{
+				results.Add(
+					ScanDirectory(
+						target.Category,
+						target.DirectoryPath)
+				);
+			}
 
-            return results;
-        });
-    }
+			return results;
+		});
+	}
 
     private ScanResult ScanDirectory(
         string category, string path)

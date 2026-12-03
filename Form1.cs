@@ -14,7 +14,7 @@ public partial class Form1 : Form
 	private readonly DiskService diskService = new();
 	private readonly ScanService scanService = new();
 	private Button scanButton = new();
-	private Label scanResultLabel = new();
+	private TextBox scanResultLabel = new();
 
     public Form1()
     {
@@ -26,7 +26,7 @@ public partial class Form1 : Form
     private void InitUI()
     {
         Text = "C盘空间管家 V1.0";
-        ClientSize = new Size(640, 540);
+        ClientSize = new Size(640, 630);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.White;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -75,6 +75,9 @@ public partial class Form1 : Form
         });
 		
 		
+		
+
+		// Scan button
 		scanButton.Text = "开始扫描";
 		scanButton.Location = new Point(230, 250);
 		scanButton.Size = new Size(180, 45);
@@ -86,13 +89,23 @@ public partial class Form1 : Form
 		scanButton.Click += async (sender, e) =>
 			await StartScanAsync();
 
+		// Scan result textbox
 		scanResultLabel.Location = new Point(30, 320);
-		scanResultLabel.Size = new Size(580, 190);
+		scanResultLabel.Size = new Size(580, 280);
 		scanResultLabel.Font = new Font("Microsoft YaHei UI", 11);
-		scanResultLabel.Text = "点击开始扫描，检测可清理文件。";
+
+		scanResultLabel.Multiline = true;
+		scanResultLabel.ReadOnly = true;
+		scanResultLabel.ScrollBars = ScrollBars.Vertical;
+		scanResultLabel.BackColor = Color.White;
+		scanResultLabel.BorderStyle = BorderStyle.FixedSingle;
+
+		scanResultLabel.Text =
+			"点击开始扫描，检测可清理文件。";
 
 		Controls.Add(scanButton);
 		Controls.Add(scanResultLabel);
+
     }
 
 
