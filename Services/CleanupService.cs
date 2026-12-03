@@ -4,19 +4,28 @@ using System.IO;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using DiskCleaner.Models;
+using System.Linq;
 
 namespace DiskCleaner.Services;
 
 public class CleanupService
 {
-    private const int MinimumAgeDays = 7;
+	private readonly int MinimumAgeDays;
 
-    private readonly string allowedRoot =
-        Path.GetFullPath(
-            Path.Combine(
-                Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData),
-                "Temp"));
+	private readonly string allowedRoot;
+
+	public CleanupService(
+		CleanupTargetType targetType =
+			CleanupTargetType.UserTemp)
+	{
+		var policy = CleanupPolicyProvider
+			.GetPolicies()
+			.First(p => p.Type == targetType);
+
+		allowedRoot = policy.RootPath;
+
+		MinimumAgeDays = policy.MinimumAgeDays;
+	}
 
     public Task<List<CleanupCandidate>> PreviewAsync()
     {
